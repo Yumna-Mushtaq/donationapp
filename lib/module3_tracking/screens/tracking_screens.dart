@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/exceptions.dart';
 import '../../core/theme.dart';
-import '../../module1_auth/repositories/auth_repository.dart';
-import '../../module1_auth/repositories/ngo_repository.dart';
 import '../../module1_auth/screens/auth_screens.dart';
+import '../../module1_auth/services/auth_service.dart';
 import '../../module1_auth/services/ngo_service.dart';
 import '../../module2_donation/repositories/donation_repository.dart';
 import '../../module2_donation/services/donation_service.dart';
@@ -31,31 +30,48 @@ class _NgoDetailsScreenState extends State<NgoDetailsScreen> {
   void _reload() => setState(() => reports = repository.reports(_ngoId));
 
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('NGO Details')),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('NGO Details')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-        children: [Row(children: [const CircleAvatar(child: Icon(Icons.volunteer_activism)),
-          const SizedBox(width: 12), Expanded(child: Text(widget.ngo['name'] ?? '',
-            style: Theme.of(context).textTheme.titleLarge))]),
-          const Wrap(spacing: 8, children: [Chip(label: Text('Verified'),
-            avatar: Icon(Icons.verified, color: green))]),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const CircleAvatar(child: Icon(Icons.volunteer_activism)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(widget.ngo['name'] ?? '', style: Theme.of(context).textTheme.titleLarge)),
+          ]),
+          const Wrap(spacing: 8, children: [
+            Chip(label: Text('Verified'), avatar: Icon(Icons.verified, color: green)),
+          ]),
           Chip(label: Text(widget.ngo['cause'] ?? '')),
           Text(widget.ngo['description'] ?? ''),
-          Text('${widget.ngo['city'] ?? ''} · ${widget.ngo['phone'] ?? ''}')]))),
+          Text('${widget.ngo['city'] ?? ''} · ${widget.ngo['phone'] ?? ''}'),
+        ],
+      ))),
       const Padding(padding: EdgeInsets.symmetric(vertical: 10),
         child: Text('Utilization reports', style: TextStyle(fontWeight: FontWeight.bold))),
-      LoadState<List<Map<String, dynamic>>>(future: reports, retry: _reload,
-        builder: (rows) => Column(children: rows.map((report) => Card(child: ListTile(
-          title: Text(report['title'] ?? ''),
-          subtitle: Text('${report['createdAt'] ?? ''}\n${report['description'] ?? ''}'),
-          trailing: Chip(label: Text('${formatPkr(report['amount'] ?? 0)} used'),
-            backgroundColor: const Color(0xFFE6F5EE)))).toList())),
+      LoadState<List<Map<String, dynamic>>>(
+        future: reports,
+        retry: _reload,
+        builder: (rows) => Column(children: rows.map((report) => Card(
+          child: ListTile(
+            title: Text(report['title'] ?? ''),
+            subtitle: Text('${report['createdAt'] ?? ''}\n${report['description'] ?? ''}'),
+            trailing: Chip(
+              label: Text('${formatPkr(report['amount'] ?? 0)} used'),
+              backgroundColor: const Color(0xFFE6F5EE),
+            ),
+          ),
+        )).toList()),
+      ),
       const SizedBox(height: 70),
     ]),
     bottomNavigationBar: Padding(padding: const EdgeInsets.all(12), child: FilledButton(
       onPressed: () => Navigator.push(context, MaterialPageRoute(
         builder: (_) => MakeDonationScreen(ngo: widget.ngo, donor: widget.donor))),
-      child: const Text('♡ Donate Now'))));
+      child: const Text('♡ Donate Now'))),
+  );
 }
 
 /// Donation history filtered by status with a receipt sheet.
@@ -73,33 +89,43 @@ class _DonationHistoryScreenState extends State<DonationHistoryScreen> {
   void _reload() => setState(() => data = repository.donorDonations(widget.user['uid'].toString()));
 
   void _receipt(Map<String, dynamic> item) {
-    showModalBottomSheet<void>(context: context, builder: (_) => Padding(padding: const EdgeInsets.all(22),
+    showModalBottomSheet<void>(context: context, builder: (_) => Padding(
+      padding: const EdgeInsets.all(22),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
-        children: [Text('Receipt ${item['receipt'] ?? item['id'] ?? ''}',
-          style: Theme.of(context).textTheme.titleLarge),
+        children: [
+          Text('Receipt ${item['receipt'] ?? item['id'] ?? ''}', style: Theme.of(context).textTheme.titleLarge),
           for (final key in ['ngoName', 'donorName', 'createdAt', 'type', 'paymentMethod', 'status'])
             Padding(padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text('${key == 'createdAt' ? 'Date' : key}: ${item[key] ?? ''}')),
-          _StatusBar(status: item['status'] ?? 'received')])));
+          _StatusBar(status: item['status'] ?? 'received'),
+        ],
+      ),
+    ));
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('My Donations')),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('My Donations')),
     body: Column(children: [
       Wrap(spacing: 4, children: ['All', 'Received', 'Allocated', 'Utilized'].map((status) => FilterChip(
-        label: Text(status), selected: filter == status, onSelected: (_) => setState(() => filter = status))).toList()),
+        label: Text(status), selected: filter == status,
+        onSelected: (_) => setState(() => filter = status))).toList()),
       Expanded(child: LoadState<List<Map<String, dynamic>>>(future: data, retry: _reload, builder: (all) {
         final rows = filter == 'All' ? all : all.where((item) =>
           item['status'] == filter.toLowerCase()).toList();
         return ListView(children: rows.map((item) => Card(child: ListTile(
-          onTap: () => _receipt(item), title: Text(item['ngoName'] ?? ''),
+          onTap: () => _receipt(item),
+          title: Text(item['ngoName'] ?? ''),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${item['createdAt'] ?? ''} · ${item['type'] ?? ''}'),
             _StatusBar(status: item['status'] ?? 'received'),
-            Text('Tap for receipt · ${item['status'] ?? ''}')]),
+            Text('Tap for receipt · ${item['status'] ?? ''}'),
+          ]),
           trailing: Text(formatPkr(item['amount'] ?? 0),
-            style: const TextStyle(color: teal, fontWeight: FontWeight.bold))))).toList());
-      }))]));
+            style: const TextStyle(color: teal, fontWeight: FontWeight.bold)),
+        ))).toList());
+      }))]),
+  );
 }
 
 class _StatusBar extends StatelessWidget {
@@ -109,8 +135,8 @@ class _StatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final count = {'received': 1, 'allocated': 2, 'utilized': 3}[status] ?? 1;
     final color = count == 1 ? blue : count == 2 ? amber : green;
-    return Row(children: List.generate(3, (index) => Expanded(child: Container(height: 5,
-      margin: const EdgeInsets.all(2), color: index < count ? color : Colors.black12))));
+    return Row(children: List.generate(3, (index) => Expanded(child: Container(
+      height: 5, margin: const EdgeInsets.all(2), color: index < count ? color : Colors.black12))));
   }
 }
 
@@ -138,17 +164,23 @@ class _NgoDashboardState extends State<NgoDashboard> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) => Scaffold(appBar: AppBar(
     title: Text('NGO dashboard · ${widget.user['name'] ?? ''}'),
-    actions: [IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(
-      builder: (_) => NotificationsScreen(uid: widget.user['uid']?.toString() ?? ''))),
-      icon: const Icon(Icons.notifications)),
-      IconButton(onPressed: _logout, icon: const Icon(Icons.logout))],
-    bottom: TabBar(controller: tabs, tabs: const [Tab(text: 'Profile'),
-      Tab(text: 'Donations'), Tab(text: 'Reports')])),
-    body: Column(children: [Container(width: double.infinity, padding: const EdgeInsets.all(12),
-      color: _statusColor.withOpacity(.12), child: Text(status.toUpperCase(),
-        style: TextStyle(color: _statusColor))),
+    actions: [
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => NotificationsScreen(uid: widget.user['uid']?.toString() ?? ''))),
+        icon: const Icon(Icons.notifications)),
+      IconButton(onPressed: _logout, icon: const Icon(Icons.logout)),
+    ],
+    bottom: TabBar(controller: tabs, tabs: const [
+      Tab(text: 'Profile'), Tab(text: 'Donations'), Tab(text: 'Reports'),
+    ])),
+    body: Column(children: [
+      Container(width: double.infinity, padding: const EdgeInsets.all(12),
+        color: _statusColor.withOpacity(.12), child: Text(status.toUpperCase(),
+          style: TextStyle(color: _statusColor))),
       Expanded(child: TabBarView(controller: tabs,
-        children: [_profile(), _donations(), _reports()]))]));
+        children: [_profile(), _donations(), _reports()])),
+    ]),
+  );
 
   Future<void> _logout() async {
     await context.read<AuthService>().logout();
@@ -161,7 +193,8 @@ class _NgoDashboardState extends State<NgoDashboard> with SingleTickerProviderSt
     Text(widget.user['name'] ?? '', style: Theme.of(context).textTheme.titleLarge),
     Text('${widget.user['cause'] ?? ''} · ${widget.user['city'] ?? ''}'),
     Text(widget.user['description'] ?? ''), Text(widget.user['phone'] ?? ''),
-    FilledButton(onPressed: _edit, child: const Text('Edit profile'))]);
+    FilledButton(onPressed: _edit, child: const Text('Edit profile')),
+  ]);
 
   Widget _donations() => status != 'approved'
       ? const Center(child: Text('Donations available after approval.'))
