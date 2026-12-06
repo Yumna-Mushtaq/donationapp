@@ -1,5 +1,5 @@
-import 'package:mocktail/mocktail.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:donationapp/core/exceptions.dart';
 import 'package:donationapp/module1_auth/repositories/ngo_repository.dart';
 import 'package:donationapp/module2_donation/models/donation.dart';
@@ -67,9 +67,11 @@ void main() {
     )).called(1);
 
     await expectLater(
-      service.advance({'id': 'gift-1', 'status': 'received'}),
+      service.advance({'id': 'gift-1', 'status': 'utilized'}),
       throwsA(isA<InvalidStatusChangeException>()),
     );
+    verifyNoMoreInteractions(repository);
+    verifyNoMoreInteractions(tracking);
   });
 
   test('paused and cancelled recurring plans are never charged', () async {
