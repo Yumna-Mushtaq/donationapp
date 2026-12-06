@@ -23,9 +23,13 @@ class _MakeDonationScreenState extends State<MakeDonationScreen> {
   Future<void> _submit() async {
     setState(() => busy = true);
     try {
-      final receipt = await context.read<DonationService>().donate(ngo: widget.ngo,
-        donor: widget.donor, amount: double.tryParse(amount.text) ?? 0,
-        method: method, monthly: monthly);
+      final receipt = await context.read<DonationService>().donate(
+        ngo: widget.ngo,
+        donor: widget.donor,
+        amount: double.tryParse(amount.text) ?? 0,
+        method: method,
+        monthly: monthly,
+      );
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (_) => AlertDialog(
         title: const Text('Donation successful'),
@@ -44,7 +48,8 @@ class _MakeDonationScreenState extends State<MakeDonationScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Make a Donation')),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Make a Donation')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
       Card(child: ListTile(title: const Text('You are donating to'), subtitle: Text(widget.ngo['name'] ?? ''),
         trailing: const Chip(label: Text('Verified'), avatar: Icon(Icons.verified, color: green)))),
@@ -58,15 +63,19 @@ class _MakeDonationScreenState extends State<MakeDonationScreen> {
       TextField(controller: amount, keyboardType: TextInputType.number,
         onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Custom PKR amount')),
       const SizedBox(height: 14), const Text('Payment method', style: TextStyle(fontWeight: FontWeight.bold)),
-      ...['Easypaisa', 'JazzCash', 'Debit / Credit Card'].map((value) => Card(child: RadioListTile<String>(
-        value: value, groupValue: method, title: Text(value), onChanged: (next) {
-          if (next != null) setState(() => method = next);
-        }))),
+      RadioGroup<String>(
+        groupValue: method,
+        onChanged: (value) { if (value != null) setState(() => method = value); },
+        child: Column(children: ['Easypaisa', 'JazzCash', 'Debit / Credit Card'].map(
+          (value) => Card(child: RadioListTile<String>(value: value, title: Text(value))),
+        ).toList()),
+      ),
       const Text('ⓘ Demo mode – payment is simulated.', style: TextStyle(color: amber)),
       const SizedBox(height: 12), SizedBox(width: double.infinity, child: FilledButton(
         onPressed: busy ? null : _submit,
         child: Text('♡ Donate ${formatPkr(double.tryParse(amount.text) ?? 0)}'))),
-    ]));
+    ]),
+  );
 }
 
 /// Donor's recurring monthly plans.
@@ -109,7 +118,7 @@ class _MonthlyPlansScreenState extends State<MonthlyPlansScreen> {
           return Card(child: ListTile(title: Text(plan['ngoName'] ?? 'NGO'),
             subtitle: Text('${formatPkr(plan['amount'] ?? 0)} · ${plan['nextDue'] ?? status}'),
             leading: Chip(label: Text(status, style: TextStyle(color: color)),
-              backgroundColor: color.withOpacity(.12)),
+              backgroundColor: color.withValues(alpha: .12)),
             trailing: status == 'cancelled' ? null : Wrap(children: [
               TextButton(onPressed: () => _change(plan, status == 'active' ? 'paused' : 'active'),
                 child: Text(status == 'active' ? 'Pause' : 'Resume')),

@@ -1,4 +1,3 @@
-import '../../core/exceptions.dart';
 import '../repositories/auth_repository.dart';
 
 /// Authentication use cases backed by an injected repository.
