@@ -53,14 +53,23 @@ void main() {
         )).thenAnswer((_) async {});
 
     final service = DonationService(repository, ngos, tracking, PaymentService(_Gateway()));
-    await service.advance({'id': 'gift-1', 'status': 'received', 'donorId': 'donor-1'});
+    await service.advance({
+      'id': 'gift-1',
+      'status': 'received',
+      'donorId': 'donor-1',
+      'ngoName': 'Test NGO',
+    });
+
     verify(() => repository.updateStatus('gift-1', 'allocated')).called(1);
     verify(() => tracking.addNotification(
       'donor-1',
       any<Map<String, dynamic>>(),
     )).called(1);
-    await expectLater(service.advance({'id': 'gift-1', 'status': 'received'}),
-      throwsA(isA<InvalidStatusChangeException>()));
+
+    await expectLater(
+      service.advance({'id': 'gift-1', 'status': 'received'}),
+      throwsA(isA<InvalidStatusChangeException>()),
+    );
   });
 
   test('paused and cancelled recurring plans are never charged', () async {
