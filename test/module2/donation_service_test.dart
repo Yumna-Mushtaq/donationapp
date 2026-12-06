@@ -1,5 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:donationapp/core/exceptions.dart';
 import 'package:donationapp/module1_auth/repositories/ngo_repository.dart';
 import 'package:donationapp/module2_donation/models/donation.dart';
@@ -34,9 +34,10 @@ void main() {
     final tracking = _Tracking();
     when(() => ngos.getNgo('ngo-1')).thenAnswer((_) async => {'status': 'pending'});
     final service = DonationService(repository, ngos, tracking, PaymentService(_Gateway()));
-    await expectLater(service.donate(ngo: {'id': 'ngo-1', 'status': 'approved'},
-      donor: {'uid': 'd'}, amount: 10, method: 'Card', monthly: false),
-      throwsA(isA<UnverifiedNgoException>()));
+    await expectLater(service.donate(
+      ngo: {'id': 'ngo-1', 'status': 'approved'},
+      donor: {'uid': 'd'}, amount: 10, method: 'Card', monthly: false,
+    ), throwsA(isA<UnverifiedNgoException>()));
   });
 
   test('status advances by exactly one step', () async {
@@ -48,6 +49,7 @@ void main() {
     final service = DonationService(repository, ngos, tracking, PaymentService(_Gateway()));
     await service.advance({'id': 'gift-1', 'status': 'received', 'donorId': 'donor-1'});
     verify(() => repository.updateStatus('gift-1', 'allocated')).called(1);
+    verify(() => tracking.addNotification('donor-1', any())).called(1);
     await expectLater(service.advance({'id': 'gift-1', 'status': 'received'}),
       throwsA(isA<InvalidStatusChangeException>()));
   });
