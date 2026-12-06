@@ -7,8 +7,8 @@ import '../../module1_auth/screens/auth_screens.dart';
 import '../../module1_auth/services/auth_service.dart';
 import '../../module1_auth/services/ngo_service.dart';
 import '../../module2_donation/repositories/donation_repository.dart';
-import '../../module2_donation/services/donation_service.dart';
 import '../../module2_donation/screens/donation_screens.dart';
+import '../../module2_donation/services/donation_service.dart';
 import '../repositories/tracking_repository.dart';
 import '../services/notification_service.dart';
 import '../services/report_service.dart';
@@ -162,25 +162,10 @@ class _NgoDashboardState extends State<NgoDashboard> with SingleTickerProviderSt
   Color get _statusColor => status == 'approved' ? green : status == 'rejected' ? red : amber;
 
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(
-    title: Text('NGO dashboard · ${widget.user['name'] ?? ''}'),
-    actions: [
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(
-        builder: (_) => NotificationsScreen(uid: widget.user['uid']?.toString() ?? ''))),
-        icon: const Icon(Icons.notifications)),
-      IconButton(onPressed: _logout, icon: const Icon(Icons.logout)),
-    ],
-    bottom: TabBar(controller: tabs, tabs: const [
-      Tab(text: 'Profile'), Tab(text: 'Donations'), Tab(text: 'Reports'),
-    ])),
-    body: Column(children: [
-      Container(width: double.infinity, padding: const EdgeInsets.all(12),
-        color: _statusColor.withOpacity(.12), child: Text(status.toUpperCase(),
-          style: TextStyle(color: _statusColor))),
-      Expanded(child: TabBarView(controller: tabs,
-        children: [_profile(), _donations(), _reports()])),
-    ]),
-  );
+  void dispose() {
+    tabs.dispose();
+    super.dispose();
+  }
 
   Future<void> _logout() async {
     await context.read<AuthService>().logout();
@@ -196,7 +181,7 @@ class _NgoDashboardState extends State<NgoDashboard> with SingleTickerProviderSt
     FilledButton(onPressed: _edit, child: const Text('Edit profile')),
   ]);
 
-  Widget _donations() => status != 'approved'
+  Widget _donationsTab() => status != 'approved'
       ? const Center(child: Text('Donations available after approval.'))
       : LoadState<List<Map<String, dynamic>>>(future: donations, retry: _reload,
           builder: (rows) => ListView(padding: const EdgeInsets.all(12), children: [
@@ -266,6 +251,27 @@ class _NgoDashboardState extends State<NgoDashboard> with SingleTickerProviderSt
           } catch (error) { if (mounted) showError(context, error); }
         }, child: const Text('Post'))]));
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(
+    title: Text('NGO dashboard · ${widget.user['name'] ?? ''}'),
+    actions: [
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => NotificationsScreen(uid: widget.user['uid']?.toString() ?? ''))),
+        icon: const Icon(Icons.notifications)),
+      IconButton(onPressed: _logout, icon: const Icon(Icons.logout)),
+    ],
+    bottom: TabBar(controller: tabs, tabs: const [
+      Tab(text: 'Profile'), Tab(text: 'Donations'), Tab(text: 'Reports'),
+    ])),
+    body: Column(children: [
+      Container(width: double.infinity, padding: const EdgeInsets.all(12),
+        color: _statusColor.withValues(alpha: .12), child: Text(status.toUpperCase(),
+          style: TextStyle(color: _statusColor))),
+      Expanded(child: TabBarView(controller: tabs,
+        children: [_profile(), _donationsTab(), _reports()])),
+    ]),
+  );
 }
 
 class _ReportList extends StatefulWidget {
@@ -277,6 +283,7 @@ class _ReportListState extends State<_ReportList> {
   final repository = FirestoreTrackingRepository();
   late Future<List<Map<String, dynamic>>> data = repository.reports(widget.ngoId);
   void _reload() => setState(() => data = repository.reports(widget.ngoId));
+
   @override
   Widget build(BuildContext context) => LoadState<List<Map<String, dynamic>>>(
     future: data, retry: _reload, builder: (rows) => ListView(children: rows.map((report) => ListTile(
@@ -308,8 +315,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final service = context.watch<NotificationService>();
     return Scaffold(appBar: AppBar(title: const Text('Notifications'), actions: [TextButton(
       onPressed: () async {
-        try { await service.markAllRead(uid); _reload(); }
-        catch (error) { if (mounted) showError(context, error); }
+        final messenger = ScaffoldMessenger.of(context);
+        try {
+          await service.markAllRead(uid);
+          if (!mounted) return;
+          _reload();
+        } catch (error) {
+          if (mounted) {
+            final message = error is AppException ? error.message : 'Something went wrong. Please try again.';
+            messenger.showSnackBar(SnackBar(content: Text(message)));
+          }
+        }
       }, child: const Text('Mark all read'))]),
       body: LoadState<List<Map<String, dynamic>>>(future: data, retry: _reload,
         builder: (rows) => ListView(children: rows.map((item) => Card(
