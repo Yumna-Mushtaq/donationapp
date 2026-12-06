@@ -44,15 +44,21 @@ void main() {
     final ngos = _Ngo();
     final repository = _Donations();
     final tracking = _Tracking();
+
     when(() => repository.updateStatus('gift-1', 'allocated'))
-        .thenAnswer((_) => Future<void>.value());
-    when(() => tracking.addNotification('donor-1', any()))
-        .thenAnswer((_) => Future<void>.value());
+        .thenAnswer((_) async {});
+    when(() => tracking.addNotification(
+          'donor-1',
+          any<Map<String, dynamic>>(),
+        )).thenAnswer((_) async {});
 
     final service = DonationService(repository, ngos, tracking, PaymentService(_Gateway()));
     await service.advance({'id': 'gift-1', 'status': 'received', 'donorId': 'donor-1'});
     verify(() => repository.updateStatus('gift-1', 'allocated')).called(1);
-    verify(() => tracking.addNotification('donor-1', any())).called(1);
+    verify(() => tracking.addNotification(
+      'donor-1',
+      any<Map<String, dynamic>>(),
+    )).called(1);
     await expectLater(service.advance({'id': 'gift-1', 'status': 'received'}),
       throwsA(isA<InvalidStatusChangeException>()));
   });
