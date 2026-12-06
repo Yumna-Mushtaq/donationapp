@@ -48,7 +48,7 @@ void main() {
     when(() => repository.updateStatus('gift-1', 'allocated'))
         .thenAnswer((_) async {});
     when(() => tracking.addNotification(
-          'donor-1',
+          any<String>(),
           any<Map<String, dynamic>>(),
         )).thenAnswer((_) async {});
 
