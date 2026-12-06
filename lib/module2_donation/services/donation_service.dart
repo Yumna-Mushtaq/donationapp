@@ -1,85 +1,26 @@
-import '../../../core/app_config.dart';
-import '../../../core/exceptions.dart';
-import '../../module1_auth/repositories/ngo_repository.dart';
-import '../../module3_tracking/repositories/tracking_repository.dart';
+import '../../core/exceptions.dart';
 import '../models/donation.dart';
 import '../repositories/donation_repository.dart';
-
-/// Contract for simulated payment providers.
-abstract class PaymentGateway {
-  /// Attempts simulated payment of an amount.
-  Future<void> pay(double amount);
-}
-
-class _DemoGateway implements PaymentGateway {
-  @override
-  Future<void> pay(double amount) async {
-    if (amount > AppConfig.instance.maxPaymentLimit) {
-      throw const PaymentFailedException('Demo payment limit exceeded.');
-    }
-  }
-}
-
-/// Factory selecting a simulated payment gateway by method.
-class PaymentGatewayFactory {
-  /// Returns the gateway for a supported payment method.
-  static PaymentGateway create(String method) {
-    switch (method) {
-      case 'Easypaisa':
-        return EasypaisaGateway();
-      case 'JazzCash':
-        return JazzCashGateway();
-      default:
-        return CardGateway();
-    }
-  }
-}
-
-/// Simulated Easypaisa payment gateway.
-class EasypaisaGateway extends _DemoGateway {}
-
-/// Simulated JazzCash payment gateway.
-class JazzCashGateway extends _DemoGateway {}
-
-/// Simulated card payment gateway.
-class CardGateway extends _DemoGateway {}
-
-/// Validates payment amounts before invoking a gateway.
-class PaymentService {
-  /// Creates a payment service with an injected gateway.
-  PaymentService(this.gateway);
-
-  /// Selected payment provider.
-  final PaymentGateway gateway;
-
-  /// Validates and attempts simulated payment.
-  Future<void> pay(double amount) async {
-    if (amount <= 0) {
-      throw const InvalidAmountException('Enter an amount greater than zero.');
-    }
-    await gateway.pay(amount);
-  }
-}
+import '../../module1_auth/repositories/ngo_repository.dart';
+import '../../module3_tracking/repositories/tracking_repository.dart';
+import 'payment_service.dart';
 
 /// Donation and recurring-plan use cases.
 class DonationService {
-  /// Creates a service with injected persistence and collaborators.
+  /// Creates the service with injected persistence and collaborators.
   DonationService(this.repository, this.ngos, this.tracking, this.payment);
 
   /// Donation persistence contract.
   final DonationRepository repository;
-
-  /// NGO verification data source.
+  /// NGO verification source.
   final NgoRepository ngos;
-
   /// Notification persistence contract.
   final TrackingRepository tracking;
-
-  /// Payment simulation service.
+  /// Simulated payment service.
   final PaymentService payment;
 
-  /// Validates NGO eligibility and creates a donation.
-  Future> donate({
+  /// Verifies the recipient, charges and saves a donation.
+  Future<Map<String, dynamic>> donate({
     required Map<String, dynamic> ngo,
     required Map<String, dynamic> donor,
     required double amount,
@@ -89,12 +30,9 @@ class DonationService {
     final ngoId = (ngo['id'] ?? ngo['uid']).toString();
     final profile = await ngos.getNgo(ngoId);
     if ((profile?['status'] ?? ngo['status']) != 'approved') {
-      throw const UnverifiedNgoException(
-        'This NGO is not approved to receive donations.',
-      );
+      throw const UnverifiedNgoException('This NGO is not approved to receive donations.');
     }
-    await payment.pay(amount);
-    final type = DonationFactory.create(monthly, amount, method).type;
+    await payment.pay(amount, method: method);
     final now = DateTime.now();
     final data = <String, dynamic>{
       'ngoId': ngoId,
@@ -102,23 +40,20 @@ class DonationService {
       'donorId': donor['uid'],
       'donorName': donor['name'],
       'amount': amount,
-      'type': type,
+      'type': DonationFactory.create(monthly, amount, method).type,
       'paymentMethod': method,
       'status': 'received',
       'createdAt': now.toIso8601String(),
     };
     final receipt = await repository.createDonation(data);
     if (monthly) {
-      await repository.createPlan({
-        ...data,
-        'status': 'active',
-        'nextDue': now.add(const Duration(days: 30)).toIso8601String(),
-      });
+      await repository.createPlan({...data, 'status': 'active',
+        'nextDue': now.add(const Duration(days: 30)).toIso8601String()});
     }
     return {...data, 'receipt': receipt};
   }
 
-  /// Charges a donor's active plans after their due date, once per invocation.
+  /// Charges only active, due plans when the donor opens the app.
   Future<void> chargeDuePlans(Map<String, dynamic> donor) async {
     final plans = await repository.plans(donor['uid'].toString());
     final now = DateTime.now();
@@ -129,13 +64,10 @@ class DonationService {
       try {
         final ngo = await ngos.getNgo(plan['ngoId'].toString());
         if (ngo?['status'] != 'approved') continue;
-        await payment.pay((plan['amount'] as num).toDouble());
-        await repository.createDonation({
-          ...plan,
-          'status': 'received',
-          'type': 'monthly',
-          'createdAt': now.toIso8601String(),
-        });
+        await payment.pay((plan['amount'] as num).toDouble(),
+            method: plan['paymentMethod']?.toString() ?? 'Card');
+        await repository.createDonation({...plan, 'status': 'received',
+          'type': 'monthly', 'createdAt': now.toIso8601String()});
         await repository.updatePlan(plan['id'].toString(), {
           'nextDue': due.add(const Duration(days: 30)).toIso8601String(),
         });
@@ -145,14 +77,12 @@ class DonationService {
     }
   }
 
-  /// Moves a donation exactly one step forward and alerts its donor.
+  /// Advances a donation by one step and notifies its donor.
   Future<void> advance(Map<String, dynamic> donation) async {
     const states = ['received', 'allocated', 'utilized'];
     final index = states.indexOf(donation['status']?.toString() ?? '');
-    if (index < 0 || index >= states.length - 1) {
-      throw const InvalidStatusChangeException(
-        'Donation status cannot move further.',
-      );
+    if (index < 0 || index == states.length - 1) {
+      throw const InvalidStatusChangeException('Donation status cannot move further.');
     }
     final status = states[index + 1];
     await repository.updateStatus(donation['id'].toString(), status);

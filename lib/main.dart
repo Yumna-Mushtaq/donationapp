@@ -13,7 +13,9 @@ import 'module2_donation/services/donation_service.dart';
 import 'module2_donation/services/payment_service.dart';
 import 'module3_tracking/repositories/tracking_repository.dart';
 import 'module3_tracking/services/notification_service.dart';
+import 'module3_tracking/services/report_service.dart';
 
+/// Initializes Firebase and launches the app.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
@@ -23,9 +25,9 @@ Future<void> main() async {
     Provider<AuthService>(create: (_) => AuthService(FirestoreAuthRepository())),
     Provider<NgoService>(create: (_) => NgoService(ngos)),
     Provider<DonationService>(create: (_) => DonationService(
-      FirestoreDonationRepository(), ngos, tracking,
-      PaymentService(PaymentGatewayFactory.create('Card')),
+      FirestoreDonationRepository(), ngos, tracking, PaymentService(),
     )),
+    Provider<ReportService>(create: (_) => ReportService(tracking)),
     ChangeNotifierProvider<NotificationService>(
       create: (_) => NotificationService(tracking),
     ),
@@ -36,11 +38,12 @@ Future<void> main() async {
 class DonationApp extends StatelessWidget {
   /// Creates the application.
   const DonationApp({super.key});
+
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: AppConfig.instance.appName,
-    theme: appTheme,
-    debugShowCheckedModeBanner: false,
-    home: const LoginScreen(),
-  );
+        title: AppConfig.instance.appName,
+        theme: appTheme,
+        debugShowCheckedModeBanner: false,
+        home: const LoginScreen(),
+      );
 }
